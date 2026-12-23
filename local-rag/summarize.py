@@ -4,7 +4,9 @@ from common import llm, llm_tokens
 
 OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "./outputs"))
 GROUP_TOKENS = int(os.getenv("SUMMARY_GROUP_TOKENS", "4500"))  # token ต่อกลุ่ม
-MAX_GROUPS = int(os.getenv("SUMMARY_MAX_GROUPS", "40"))        # เพดานจำนวนกลุ่ม (กันเอกสารยาวมาก)
+MAX_GROUPS = int(
+    os.getenv("SUMMARY_MAX_GROUPS", "40")
+)  # เพดานจำนวนกลุ่ม (กันเอกสารยาวมาก)
 N_QUESTIONS = int(os.getenv("N_QUESTIONS", "6"))
 FORCE = os.getenv("FORCE_SUMMARY", "0") == "1"
 
@@ -37,8 +39,12 @@ Q_SYSTEM = """คุณคือผู้ช่วยที่ตั้งคำ
 def _call(system, user, max_tokens=500, retries=2):
     for attempt in range(retries + 1):
         try:
-            res = llm.bind(max_tokens=max_tokens).invoke([("system", system), ("human", user)])
-            text = re.sub(r"<think>.*?</think>", "", res.content or "", flags=re.S).strip()
+            res = llm.bind(max_tokens=max_tokens).invoke(
+                [("system", system), ("human", user)]
+            )
+            text = re.sub(
+                r"<think>.*?</think>", "", res.content or "", flags=re.S
+            ).strip()
             if text:
                 return text
         except Exception as e:
@@ -74,7 +80,9 @@ def _reduce(parts, budget):
         batches = _pack(parts, budget, llm_tokens)
         if len(batches) >= len(parts):
             break
-        parts = [_call(REDUCE_SYSTEM, "\n\n".join(b), 500) or "\n".join(b) for b in batches]
+        parts = [
+            _call(REDUCE_SYSTEM, "\n\n".join(b), 500) or "\n".join(b) for b in batches
+        ]
     return parts
 
 
@@ -93,7 +101,9 @@ def summarize_document(name, chunks):
     jpath = OUTPUT_DIR / f"{stem}.json"
 
     body = "".join(c.page_content for c in chunks)
-    h = hashlib.sha1(f"{GROUP_TOKENS}|{MAX_GROUPS}|{N_QUESTIONS}|{body}".encode("utf-8")).hexdigest()
+    h = hashlib.sha1(
+        f"{GROUP_TOKENS}|{MAX_GROUPS}|{N_QUESTIONS}|{body}".encode("utf-8")
+    ).hexdigest()
     if jpath.exists() and not FORCE:
         try:
             old = json.loads(jpath.read_text(encoding="utf-8"))
@@ -107,7 +117,9 @@ def summarize_document(name, chunks):
     groups = _pack(chunks, GROUP_TOKENS, lambda c: llm_tokens(c.page_content))
     total = len(groups)
     if total > MAX_GROUPS:
-        idx = sorted({round(i * (total - 1) / max(MAX_GROUPS - 1, 1)) for i in range(MAX_GROUPS)})
+        idx = sorted(
+            {round(i * (total - 1) / max(MAX_GROUPS - 1, 1)) for i in range(MAX_GROUPS)}
+        )
         groups = [groups[i] for i in idx]
         print(f"  เอกสารยาว: สุ่มสรุป {len(groups)} จาก {total} ส่วน (กระจายทั่วเอกสาร)")
 
@@ -121,9 +133,12 @@ def summarize_document(name, chunks):
         print("  สรุปไม่สำเร็จ (LLM ไม่ตอบ)")
         return None
 
+    print(f"partials:  {partials})")
     parts = _reduce(partials, GROUP_TOKENS)
+    print(f"part : {parts}")
+    print(f"FINAL_SYSTEM : {FINAL_SYSTEM} + {'\n\n'.join(parts)}")
     summary = _call(FINAL_SYSTEM, "\n\n".join(parts), 900) or "\n\n".join(parts)
-    msg = Q_SYSTEM.format(n=N_QUESTIONS)
+
     questions = _parse_questions(_call(Q_SYSTEM.format(n=N_QUESTIONS), summary, 600))
 
     result = {
@@ -134,6 +149,9 @@ def summarize_document(name, chunks):
         "summary": summary,
         "questions": questions,
     }
+
+    # print(result)
+
     jpath.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
     md = f"# สรุปเอกสาร: {name}\n\n{summary}\n\n## คำถามเชิงวิพากษ์\n\n"

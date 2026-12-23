@@ -47,8 +47,9 @@ def _shrink(piece: str, max_tokens: int) -> list[str]:
     lines = piece.split("\n")
     if len(lines) > 1:
         mid = len(lines) // 2
-        return (_shrink("\n".join(lines[:mid]), max_tokens)
-                + _shrink("\n".join(lines[mid:]), max_tokens))
+        return _shrink("\n".join(lines[:mid]), max_tokens) + _shrink(
+            "\n".join(lines[mid:]), max_tokens
+        )
     mid = len(piece) // 2
     if mid == 0:
         return [piece]

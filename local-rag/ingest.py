@@ -43,31 +43,37 @@ def to_chunks(docs):
 
 
 def chunk_id(c: Document) -> str:
-    key = f'{c.metadata["source"]}|{c.metadata.get("page")}|{c.metadata["chunk"]}|{c.page_content}'
+    key = f"{c.metadata['source']}|{c.metadata.get('page')}|{c.metadata['chunk']}|{c.page_content}"
     return hashlib.sha1(key.encode("utf-8")).hexdigest()
 
 
-def ingest_file(path: Path, vs=None, summarize=True, batch=64, on_progress=None) -> dict:
+def ingest_file(
+    path: Path, vs=None, summarize=True, batch=64, on_progress=None
+) -> dict:
     prog = on_progress or (lambda p: None)
     vs = vs or get_store()
 
     prog("loading")
     docs = load_file(path)
     if not docs:
-        return {"source": path.name, "chunks": 0, "summarized": False,
-                "note": "ไม่พบข้อความที่อ่านได้ (ชนิดไฟล์ไม่รองรับ หรือเป็น PDF สแกน)"}
+        return {
+            "source": path.name,
+            "chunks": 0,
+            "summarized": False,
+            "note": "ไม่พบข้อความที่อ่านได้ (ชนิดไฟล์ไม่รองรับ หรือเป็น PDF สแกน)",
+        }
 
     prog("chunking")
     chunks = to_chunks(docs)
 
     try:
-        vs.delete(where={"source": path.name}) 
+        vs.delete(where={"source": path.name})
     except Exception as e:
         print(f"ลบของเก่าไม่สำเร็จ ({path.name}): {e}")
 
     for i in range(0, len(chunks), batch):
         prog(f"embedding {min(i + batch, len(chunks))}/{len(chunks)}")
-        part = chunks[i:i + batch]
+        part = chunks[i : i + batch]
         vs.add_documents(part, ids=[chunk_id(c) for c in part])
     print(f"{path.name}: {len(chunks)} chunks")
 

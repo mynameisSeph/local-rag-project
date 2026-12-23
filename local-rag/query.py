@@ -10,8 +10,8 @@ def ask(question: str):
             sources = data
     print("\n\nแหล่งที่มา:")
     for s in sources:
-        page = f' หน้า {s["page"]}' if s["page"] is not None else ""
-        print(f' [{s["ref"]}] {s["source"]}{page}')
+        page = f" หน้า {s['page']}" if s["page"] is not None else ""
+        print(f" [{s['ref']}] {s['source']}{page}")
 
 
 if __name__ == "__main__":

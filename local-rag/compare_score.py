@@ -8,16 +8,26 @@ import requests
 from langchain_openai import ChatOpenAI
 
 BASE = "http://localhost:8080"
-CTX = 8192            # ต้องตรงกับ -c ของ llama-server
+CTX = 8192  # ต้องตรงกับ -c ของ llama-server
 ANSWER = 700
 DOCS_DIR = Path("./outputs")
-CRITERIA_MARKER = "เกณฑ์ให้คะแนน"   # คำที่ใช้เช็กว่าไฟล์ B มีส่วนเกณฑ์อยู่จริง
+CRITERIA_MARKER = "เกณฑ์ให้คะแนน"  # คำที่ใช้เช็กว่าไฟล์ B มีส่วนเกณฑ์อยู่จริง
 
-llm = ChatOpenAI(base_url=f"{BASE}/v1", api_key="none", model="local-model",
-                 temperature=0, max_tokens=ANSWER)
+llm = ChatOpenAI(
+    base_url=f"{BASE}/v1",
+    api_key="none",
+    model="local-model",
+    temperature=0,
+    max_tokens=ANSWER,
+)
 
-LABELS = {5: "เหมือนกันเกือบทั้งหมด", 4: "คล้ายกันมาก", 3: "เหมือนกันบางส่วน",
-          2: "ต่างกันเป็นส่วนใหญ่", 1: "ต่างกันโดยสิ้นเชิง"}
+LABELS = {
+    5: "เหมือนกันเกือบทั้งหมด",
+    4: "คล้ายกันมาก",
+    3: "เหมือนกันบางส่วน",
+    2: "ต่างกันเป็นส่วนใหญ่",
+    1: "ต่างกันโดยสิ้นเชิง",
+}
 
 SYSTEM = """คุณคือผู้ประเมินความตรงกันของเนื้อหา
 - เอกสาร A คือคำตอบที่ต้องประเมิน
@@ -38,7 +48,7 @@ SYSTEM = """คุณคือผู้ประเมินความตร�
 
 
 def read_text(path: str, show: bool = True) -> str:
-    p = DOCS_DIR / path           # ถ้าใส่ path เต็ม (ขึ้นต้นด้วย /) จะใช้ path นั้นตรงๆ
+    p = DOCS_DIR / path  # ถ้าใส่ path เต็ม (ขึ้นต้นด้วย /) จะใช้ path นั้นตรงๆ
     if not p.exists():
         sys.exit(f"ไม่พบไฟล์: {p}")
     if p.suffix.lower() not in {".txt", ".md"}:
@@ -69,19 +79,31 @@ def parse_result(raw: str):
     if i < 0 or j <= i:
         return None
     try:
-        d = json.loads(raw[i:j + 1])
+        d = json.loads(raw[i : j + 1])
         s = int(float(d["score"]))
     except Exception:
         return None
-    if s not in LABELS:            # เกณฑ์เป็น 1-5 ถ้าเปลี่ยนช่วงคะแนน ต้องแก้ตรงนี้ด้วย
+    if s not in LABELS:  # เกณฑ์เป็น 1-5 ถ้าเปลี่ยนช่วงคะแนน ต้องแก้ตรงนี้ด้วย
         return None
-    return {"criteria_found": d.get("criteria_found"), "score": s, "label": LABELS[s],
-            "matching": d.get("matching", []), "differences": d.get("differences", []),
-            "reason": d.get("reason", "")}
+    return {
+        "criteria_found": d.get("criteria_found"),
+        "score": s,
+        "label": LABELS[s],
+        "matching": d.get("matching", []),
+        "differences": d.get("differences", []),
+        "reason": d.get("reason", ""),
+    }
 
 
-def judge(a: str, b: str, name_a: str, name_b: str, task: str = "",
-          retries: int = 2, raw: bool = False):
+def judge(
+    a: str,
+    b: str,
+    name_a: str,
+    name_b: str,
+    task: str = "",
+    retries: int = 2,
+    raw: bool = False,
+):
     parts = []
     if task:
         parts.append(f"<โจทย์ที่ใช้สร้างทั้ง A และ B>\n{task}\n</โจทย์>")
@@ -94,12 +116,17 @@ def judge(a: str, b: str, name_a: str, name_b: str, task: str = "",
     limit = CTX - ANSWER - 100
     print(f"prompt ประมาณ {used} token (เพดาน {limit})", file=sys.stderr)
     if used > limit:
-        sys.exit("ไฟล์ A + B ยาวเกินเพดาน ต้องตัดเนื้อหา หรือเพิ่ม -c ของ llama-server แล้วแก้ CTX")
+        sys.exit(
+            "ไฟล์ A + B ยาวเกินเพดาน ต้องตัดเนื้อหา หรือเพิ่ม -c ของ llama-server แล้วแก้ CTX"
+        )
 
     for attempt in range(retries + 1):
         content = llm.invoke([("system", SYSTEM), ("human", human)]).content or ""
         if raw:
-            print(f"\n----- RAW (ครั้งที่ {attempt + 1}) -----\n{content}\n-----", file=sys.stderr)
+            print(
+                f"\n----- RAW (ครั้งที่ {attempt + 1}) -----\n{content}\n-----",
+                file=sys.stderr,
+            )
         res = parse_result(content)
         if res:
             res["prompt_tokens"] = used
@@ -109,12 +136,16 @@ def judge(a: str, b: str, name_a: str, name_b: str, task: str = "",
 
 
 def main():
-    ap = argparse.ArgumentParser(description="เทียบ A กับ B (B = อ้างอิง + เกณฑ์ในไฟล์เดียวกัน)")
+    ap = argparse.ArgumentParser(
+        description="เทียบ A กับ B (B = อ้างอิง + เกณฑ์ในไฟล์เดียวกัน)"
+    )
     ap.add_argument("a", help="ไฟล์ A (สิ่งที่ถูกให้คะแนน) ชื่อไฟล์ใน ./docs")
     ap.add_argument("b", help="ไฟล์ B (คำตอบอ้างอิงจาก Gemini + เกณฑ์ให้คะแนน)")
     ap.add_argument("--task", help="ไฟล์ prompt/โจทย์ต้นฉบับ (ไม่บังคับ ช่วยให้เข้าใจบริบท)")
     ap.add_argument("--raw", action="store_true", help="พิมพ์คำตอบดิบของโมเดลก่อน parse")
-    ap.add_argument("--json", action="store_true", help="พิมพ์ผลเป็น JSON อย่างเดียวทาง stdout")
+    ap.add_argument(
+        "--json", action="store_true", help="พิมพ์ผลเป็น JSON อย่างเดียวทาง stdout"
+    )
     args = ap.parse_args()
 
     a = read_text(args.a)
@@ -122,9 +153,11 @@ def main():
     task = read_text(args.task) if args.task else ""
 
     if CRITERIA_MARKER not in b:
-        print(f"คำเตือน: ไม่พบคำว่า '{CRITERIA_MARKER}' ในไฟล์ B ตรวจว่าเกณฑ์อยู่ในไฟล์นี้จริงไหม",
-              file=sys.stderr)
-    
+        print(
+            f"คำเตือน: ไม่พบคำว่า '{CRITERIA_MARKER}' ในไฟล์ B ตรวจว่าเกณฑ์อยู่ในไฟล์นี้จริงไหม",
+            file=sys.stderr,
+        )
+
     res = judge(a, b, args.a, args.b, task, raw=args.raw)
     if not res:
         sys.exit("โมเดลไม่ตอบเป็น JSON ที่ใช้ได้ ลองรันใหม่พร้อม --raw เพื่อดูคำตอบดิบ")

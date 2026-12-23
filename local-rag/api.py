@@ -3,7 +3,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Security, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Security,
+    UploadFile,
+)
 from fastapi.responses import StreamingResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
@@ -30,7 +38,7 @@ app = FastAPI(title="Local RAG API", version="1.0.0")
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_key)])
 
 # ---------- งานเบื้องหลัง (ingest) ----------
-executor = ThreadPoolExecutor(max_workers=1)   # ทำทีละไฟล์
+executor = ThreadPoolExecutor(max_workers=1)  # ทำทีละไฟล์
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 
@@ -43,8 +51,12 @@ def _set(job_id, **kw):
 def _run_ingest(job_id: str, path: Path, do_summary: bool):
     _set(job_id, status="running", phase="starting")
     try:
-        res = ingest_file(path, vs=rag.store, summarize=do_summary,
-                          on_progress=lambda p: _set(job_id, phase=p))
+        res = ingest_file(
+            path,
+            vs=rag.store,
+            summarize=do_summary,
+            on_progress=lambda p: _set(job_id, phase=p),
+        )
         _set(job_id, status="done", phase="finished", result=res)
     except Exception as e:
         _set(job_id, status="error", error=str(e))
@@ -64,6 +76,7 @@ class AskRequest(BaseModel):
 def _sse(event: str, data) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
+
 # ---------- endpoints ----------
 @app.get("/health")
 def health():
@@ -72,8 +85,14 @@ def health():
             return requests.get(url + "/health", timeout=3).status_code == 200
         except Exception:
             return False
+
     llm_ok, emb_ok = ok(LLM_URL), ok(EMB_URL)
-    return {"status": "ok" if (llm_ok and emb_ok) else "degraded", "llm": llm_ok, "embed": emb_ok}
+    return {
+        "status": "ok" if (llm_ok and emb_ok) else "degraded",
+        "llm": llm_ok,
+        "embed": emb_ok,
+    }
+
 
 @router.post("/ask")
 def ask(req: AskRequest):
@@ -81,6 +100,7 @@ def ask(req: AskRequest):
         return rag.answer(req.question, req.k)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"เรียก llm/embed ไม่สำเร็จ: {e}")
+
 
 @router.post("/ask/stream")
 def ask_stream(req: AskRequest):
@@ -90,8 +110,10 @@ def ask_stream(req: AskRequest):
                 yield _sse(ev, data)
         except Exception as e:
             yield _sse("error", {"message": str(e)})
+
     return StreamingResponse(
-        gen(), media_type="text/event-stream",
+        gen(),
+        media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
@@ -123,8 +145,14 @@ def upload_document(file: UploadFile = File(...), summarize: bool = True):
 
     job_id = uuid.uuid4().hex[:12]
     with JOBS_LOCK:
-        JOBS[job_id] = {"job_id": job_id, "file": name, "status": "queued", "phase": "queued",
-                        "created_at": time.time(), "updated_at": time.time()}
+        JOBS[job_id] = {
+            "job_id": job_id,
+            "file": name,
+            "status": "queued",
+            "phase": "queued",
+            "created_at": time.time(),
+            "updated_at": time.time(),
+        }
     executor.submit(_run_ingest, job_id, dest, summarize)
     return {"job_id": job_id, "file": name, "status": "queued"}
 
@@ -144,8 +172,10 @@ def list_documents():
     counts: dict[str, int] = {}
     for m in data["metadatas"]:
         counts[m["source"]] = counts.get(m["source"], 0) + 1
-    return [{"name": n, "chunks": c, "has_summary": _summary_file(n).exists()}
-            for n, c in sorted(counts.items())]
+    return [
+        {"name": n, "chunks": c, "has_summary": _summary_file(n).exists()}
+        for n, c in sorted(counts.items())
+    ]
 
 
 @router.get("/documents/{name}/summary")
