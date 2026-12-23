@@ -1,0 +1,13 @@
+langchain
+langchain-openai
+langchain-community
+langchain-chroma
+langchain-text-splitters
+pymupdf
+pypdf
+pythainlp
+requests
+python-crfsuite
+fastapi
+uvicorn[standard]
+python-multipart
