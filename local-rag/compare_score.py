@@ -1,4 +1,3 @@
-import argparse
 import json
 import re
 import sys
@@ -11,7 +10,6 @@ BASE = "http://localhost:8080"
 CTX = 8192  # ต้องตรงกับ -c ของ llama-server
 ANSWER = 700
 DOCS_DIR = Path("./outputs")
-CRITERIA_MARKER = "เกณฑ์ให้คะแนน"  # คำที่ใช้เช็กว่าไฟล์ B มีส่วนเกณฑ์อยู่จริง
 
 llm = ChatOpenAI(
     base_url=f"{BASE}/v1",
@@ -48,7 +46,7 @@ SYSTEM = """คุณคือผู้ประเมินความตร�
 
 
 def read_text(path: str, show: bool = True) -> str:
-    p = DOCS_DIR / path  # ถ้าใส่ path เต็ม (ขึ้นต้นด้วย /) จะใช้ path นั้นตรงๆ
+    p = DOCS_DIR / path
     if not p.exists():
         sys.exit(f"ไม่พบไฟล์: {p}")
     if p.suffix.lower() not in {".txt", ".md"}:
@@ -75,6 +73,7 @@ def count_tokens(text: str) -> int:
 
 def parse_result(raw: str):
     raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.S).strip()
+
     i, j = raw.find("{"), raw.rfind("}")
     if i < 0 or j <= i:
         return None
@@ -83,7 +82,7 @@ def parse_result(raw: str):
         s = int(float(d["score"]))
     except Exception:
         return None
-    if s not in LABELS:  # เกณฑ์เป็น 1-5 ถ้าเปลี่ยนช่วงคะแนน ต้องแก้ตรงนี้ด้วย
+    if s not in LABELS:
         return None
     return {
         "criteria_found": d.get("criteria_found"),
@@ -101,17 +100,18 @@ def judge(
     name_a: str,
     name_b: str,
     task: str = "",
+    criteria: str = "",
     retries: int = 2,
-    raw: bool = False,
 ):
     parts = []
     if task:
         parts.append(f"<โจทย์ที่ใช้สร้างทั้ง A และ B>\n{task}\n</โจทย์>")
     parts.append(f"<เอกสาร A ชื่อ {name_a} (สิ่งที่ต้องประเมิน)>\n{a}\n</เอกสาร A>")
-    parts.append(f"<เอกสาร B ชื่อ {name_b} (เนื้อหาอ้างอิง + เกณฑ์ให้คะแนน)>\n{b}\n</เอกสาร B>")
-    parts.append("ประเมิน A เทียบกับเนื้อหาอ้างอิงใน B ตามเกณฑ์ที่อยู่ใน B ตอบเป็น JSON เท่านั้น")
+    parts.append(f"<เอกสาร B ชื่อ {name_b} (เนื้อหาอ้างอิง)>\n{b}\n</เอกสาร B>")
+    parts.append("ประเมิน A เทียบกับเนื้อหาอ้างอิงใน B ตามเกณฑ์ดังนี้")
+    parts.append(f" {criteria}")
+    parts.append("ตอบเป็น JSON เท่านั้น")
     human = "\n\n".join(parts)
-
     used = count_tokens(SYSTEM + human)
     limit = CTX - ANSWER - 100
     print(f"prompt ประมาณ {used} token (เพดาน {limit})", file=sys.stderr)
@@ -122,11 +122,6 @@ def judge(
 
     for attempt in range(retries + 1):
         content = llm.invoke([("system", SYSTEM), ("human", human)]).content or ""
-        if raw:
-            print(
-                f"\n----- RAW (ครั้งที่ {attempt + 1}) -----\n{content}\n-----",
-                file=sys.stderr,
-            )
         res = parse_result(content)
         if res:
             res["prompt_tokens"] = used
@@ -136,38 +131,25 @@ def judge(
 
 
 def main():
-    ap = argparse.ArgumentParser(
-        description="เทียบ A กับ B (B = อ้างอิง + เกณฑ์ในไฟล์เดียวกัน)"
-    )
-    ap.add_argument("a", help="ไฟล์ A (สิ่งที่ถูกให้คะแนน) ชื่อไฟล์ใน ./docs")
-    ap.add_argument("b", help="ไฟล์ B (คำตอบอ้างอิงจาก Gemini + เกณฑ์ให้คะแนน)")
-    ap.add_argument("--task", help="ไฟล์ prompt/โจทย์ต้นฉบับ (ไม่บังคับ ช่วยให้เข้าใจบริบท)")
-    ap.add_argument("--raw", action="store_true", help="พิมพ์คำตอบดิบของโมเดลก่อน parse")
-    ap.add_argument(
-        "--json", action="store_true", help="พิมพ์ผลเป็น JSON อย่างเดียวทาง stdout"
-    )
-    args = ap.parse_args()
+    _output_name = "_output.txt"
+    _key_name = "_key.txt"
+    _prompt_name = "_prompt.txt"
+    _criteria_name = "_criteria.txt"
 
-    a = read_text(args.a)
-    b = read_text(args.b)
-    task = read_text(args.task) if args.task else ""
+    _output = read_text(f"./src/{_output_name}", show=False)
 
-    if CRITERIA_MARKER not in b:
-        print(
-            f"คำเตือน: ไม่พบคำว่า '{CRITERIA_MARKER}' ในไฟล์ B ตรวจว่าเกณฑ์อยู่ในไฟล์นี้จริงไหม",
-            file=sys.stderr,
-        )
+    _key = read_text(f"./key/{_key_name}", show=False)
 
-    res = judge(a, b, args.a, args.b, task, raw=args.raw)
+    _task = read_text(f"./prompt/{_prompt_name}", show=False)
+
+    _criteria = read_text(f"./criteria/{_criteria_name}", show=False)
+
+    res = judge(_output, _key, _output_name, _key_name, _task, _criteria)
+
     if not res:
         sys.exit("โมเดลไม่ตอบเป็น JSON ที่ใช้ได้ ลองรันใหม่พร้อม --raw เพื่อดูคำตอบดิบ")
 
-    out = {"a": args.a, "b": args.b, "result": res}
-    if args.json:
-        print(json.dumps(out, ensure_ascii=False, indent=2))
-        return
-
-    print(f"\n===== ผลเทียบ A={args.a} กับ B={args.b} =====")
+    print(f"\n===== ผลเทียบ output = {_output_name} กับ key = {_key_name} =====")
     print(f"คะแนน: {res['score']}/5 ({res['label']})")
     if res["criteria_found"] is False:
         print("คำเตือน: โมเดลรายงานว่าไม่พบเกณฑ์ใน B คะแนนนี้ไม่น่าเชื่อถือ")
