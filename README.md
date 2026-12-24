@@ -13,8 +13,19 @@ source venv/bin/activate
 ~/backend-rag/llama.cpp/build/bin/llama-server -hf ggml-org/bge-m3-Q8_0-GGUF \
   --embeddings --port 8081 -c 2048 -ub 2048 -ngl 99
 
+###### api ######
+python api
+
+###### ###### ###### ######
+
+###### non api ######
+# make output file [.output/src/_output.txt]
+python ingest.py [file on docs folder]
+
+# ask 
+python query.py
+
 # compare score 
-python compare_score.py a.txt b.txt
-python compare_score.py a.txt b.txt --task prompt.txt   # ใส่ prompt ต้นฉบับด้วย (ช่วยให้โมเดลเข้าใจบริบท)
-python compare_score.py a.txt b.txt --raw               # ดูคำตอบดิบของโมเดลเวลา parse ไม่ผ่าน
-python compare_score.py a.txt b.txt --json              # ผลเป็น JSON
+python compare_score.py
+
+###### ###### ###### ######
