@@ -97,8 +97,9 @@ def _parse_questions(text):
 
 def summarize_document(name, chunks):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    stem = re.sub(r"[^\w\-.]+", "_", Path(name).stem)
-    jpath = OUTPUT_DIR / f"{stem}.json"
+    file_name = "_output"
+    sub_path = Path(f"{OUTPUT_DIR}/src")
+    jpath = Path(f"{sub_path}/{file_name}.json")
 
     body = "".join(c.page_content for c in chunks)
     h = hashlib.sha1(
@@ -156,7 +157,7 @@ def summarize_document(name, chunks):
 
     md = f"# สรุปเอกสาร: {name}\n\n{summary}\n\n## คำถามเชิงวิพากษ์\n\n"
     md += "\n".join(f"{i}. {q}" for i, q in enumerate(questions, 1)) + "\n"
-    (OUTPUT_DIR / f"{stem}.txt").write_text(md, encoding="utf-8")
+    (sub_path / f"{file_name}.txt").write_text(md, encoding="utf-8")
 
     print(f"\n===== สรุป: {name} (ใช้เวลา {time.time() - t0:.0f} วินาที) =====")
     print(summary)
